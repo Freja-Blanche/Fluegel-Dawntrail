@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FFXIV Dawntrail – Flügel-Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            tural: {
+              bg: '#0b111e',
+              card: '#131c31',
+              border: '#233252',
+              gold: '#eab308',
+              goldHover: '#ca8a04',
+              teal: '#14b8a6',
+              accent: '#38bdf8'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #0b111e;
+      color: #f1f5f9;
+      background-image: radial-gradient(circle at top right, rgba(20, 184, 166, 0.08), transparent 40%),
+                        radial-gradient(circle at bottom left, rgba(234, 179, 8, 0.06), transparent 40%);
+    }
+    .font-ffxiv {
+      font-family: 'Cinzel', serif;
+    }
+    /* Custom Toggle Switch */
+    .toggle-checkbox:checked {
+      right: 0;
+      border-color: #14b8a6;
+    }
+    .toggle-checkbox:checked + .toggle-label {
+      background-color: #14b8a6;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Setup Modal (falls Supabase noch nicht konfiguriert ist) -->
+  <div id="setupBanner" class="hidden bg-amber-950/90 border-b border-amber-500/40 px-4 py-3 text-sm text-amber-200">
+    <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div>
+        <strong class="text-amber-400">⚙️ Fast fertig!</strong> Verbinde jetzt deine kostenlose <strong>Supabase-Datenbank</strong>, damit alle Gruppenmitglieder ihre Flügel gemeinsam sehen.
+      </div>
+      <button onclick="openConfigModal()" class="px-4 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold rounded-lg transition shrink-0">
+        Supabase verbinden
+      </button>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="border-b border-tural-border bg-tural-card/80 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-teal-500 flex items-center justify-center text-slate-950 font-bold text-xl shadow-lg shadow-teal-500/10">
+          🪶
+        </div>
+        <div>
+          <h1 class="font-ffxiv text-xl sm:text-2xl font-bold tracking-wide text-amber-400">
+            Dawntrail Flügel-Tracker
+          </h1>
+          <p class="text-xs text-slate-400 flex items-center gap-2">
+            <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
+            <span id="syncStatusText">Verbinde...</span>
+            <span class="text-slate-600">•</span>
+            <span id="ipDisplay" class="font-mono text-slate-400">IP: wird ermittelt...</span>
+          </p>
+        </div>
+      </div>
+
+      <!-- Navigation & User Controls -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <nav class="flex bg-slate-900/90 p-1 rounded-xl border border-tural-border">
+          <button id="tabMyProfile" onclick="switchTab('profile')" class="px-3 sm:px-4 py-1.5 rounded-lg text-sm font-medium transition bg-teal-500/20 text-teal-300 border border-teal-500/30">
+            Meine Flügel
+          </button>
+          <button id="tabOverview" onclick="switchTab('overview')" class="px-3 sm:px-4 py-1.5 rounded-lg text-sm font-medium transition text-slate-400 hover:text-slate-200">
+            Gruppen-Übersicht
+          </button>
+        </nav>
+
+        <button onclick="openProfileModal()" title="Profil wechseln / neu anlegen" class="p-2 rounded-xl bg-slate-900 border border-tural-border hover:border-amber-400/50 text-slate-300 hover:text-amber-400 transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+          </svg>
+        </button>
+
+        <button onclick="openConfigModal()" title="Datenbank-Einstellungen" class="p-2 rounded-xl bg-slate-900 border border-tural-border hover:border-teal-400/50 text-slate-400 hover:text-teal-300 transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-8">
+
+    <!-- VIEW 1: Personal Profile & Sliders -->
+    <section id="viewProfile" class="space-y-6">
+      <div class="bg-tural-card border border-tural-border rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl">
+        <div>
+          <span class="text-xs uppercase tracking-wider text-teal-400 font-semibold">Aktives Spielerprofil</span>
+          <h2 id="currentUserName" class="text-2xl font-bold text-white mt-0.5">Lade Profil...</h2>
+          <p class="text-sm text-slate-400 mt-1">
+            Lege mit den Schiebereglern fest, welche Dawntrail Extreme-Flügel du bereits besitzt. Änderungen werden sofort gespeichert.
+          </p>
+        </div>
+        <div class="bg-slate-900/90 border border-tural-border rounded-xl px-5 py-3 text-center shrink-0">
+          <div class="text-xs text-slate-400">Dein Fortschritt</div>
+          <div id="userProgressText" class="text-2xl font-bold text-amber-400 mt-0.5">0 / 7</div>
+        </div>
+      </div>
+
+      <!-- Sliders Grid -->
+      <div id="wingsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Rendered by JS -->
+      </div>
+    </section>
+
+    <!-- VIEW 2: Group Overview Table -->
+    <section id="viewOverview" class="hidden space-y-6">
+      <!-- Summary Cards: Remaining Wings per Raid -->
+      <div class="bg-tural-card border border-tural-border rounded-2xl p-6 shadow-xl">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-xl font-bold text-white">Verbleibende Flügel pro Raid</h2>
+            <p class="text-sm text-slate-400">Wie viele Spieler in der Gruppe den jeweiligen Flügel noch benötigen.</p>
+          </div>
+          <button onclick="loadAllUsers()" class="self-start sm:self-auto px-3 py-1.5 text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg border border-tural-border transition">
+            ↻ Aktualisieren
+          </button>
+        </div>
+        <div id="remainingSummaryGrid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+          <!-- Rendered by JS -->
+        </div>
+      </div>
+
+      <!-- Filter & Search -->
+      <div class="flex flex-col sm:flex-row gap-3 justify-between items-center">
+        <input type="text" id="searchPlayerInput" oninput="renderOverview()" placeholder="Nach Spieler suchen..." class="w-full sm:w-72 px-4 py-2 bg-tural-card border border-tural-border rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-teal-400" />
+        <label class="flex items-center gap-2 text-sm text-slate-300 cursor-pointer select-none">
+          <input type="checkbox" id="filterMissingOnly" onchange="renderOverview()" class="rounded bg-slate-900 border-tural-border text-teal-500 focus:ring-teal-500" />
+          Nur Spieler mit fehlenden Flügeln anzeigen
+        </label>
+      </div>
+
+      <!-- Users Table -->
+      <div class="bg-tural-card border border-tural-border rounded-2xl overflow-hidden shadow-xl">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr id="overviewTableHead" class="bg-slate-900/90 border-b border-tural-border text-xs uppercase text-slate-400">
+                <!-- Rendered by JS -->
+              </tr>
+            </thead>
+            <tbody id="overviewTableBody" class="divide-y divide-tural-border/60 text-sm">
+              <!-- Rendered by JS -->
+            </tbody>
+            <tfoot id="overviewTableFoot" class="bg-slate-900/95 border-t-2 border-tural-border font-semibold text-sm">
+              <!-- Rendered by JS -->
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Onboarding / Profile Switch Modal -->
+  <div id="profileModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-tural-card border border-tural-border rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5">
+      <div>
+        <span class="text-xs font-semibold uppercase tracking-wider text-amber-400">Willkommen in Tuliyollal</span>
+        <h3 class="text-xl font-bold text-white mt-1">Spielerprofil anlegen oder wählen</h3>
+        <p class="text-sm text-slate-400 mt-1">
+          Dein Profil wird automatisch mit deiner aktuellen IP-Adresse (<span id="modalIpLabel" class="font-mono text-teal-400">...</span>) verknüpft, damit du beim nächsten Besuch direkt erkannt wirst.
+        </p>
+      </div>
+
+      <form id="createProfileForm" onsubmit="handleCreateProfile(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Vorname (oder Charakter-Vorname)</label>
+          <input type="text" id="firstNameInput" required placeholder="z. B. Wuk" class="w-full px-3.5 py-2.5 bg-slate-900 border border-tural-border rounded-xl text-white focus:outline-none focus:border-teal-400" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Nachname (oder Charakter-Nachname)</label>
+          <input type="text" id="lastNameInput" required placeholder="z. B. Lamat" class="w-full px-3.5 py-2.5 bg-slate-900 border border-tural-border rounded-xl text-white focus:outline-none focus:border-teal-400" />
+        </div>
+        <button type="submit" class="w-full py-2.5 bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-slate-950 font-bold rounded-xl transition shadow-lg">
+          Profil speichern & starten
+        </button>
+      </form>
+
+      <!-- Existing profiles quick switch -->
+      <div id="existingProfilesSection" class="hidden pt-4 border-t border-tural-border">
+        <p class="text-xs text-slate-400 mb-2">Oder bestehendes Profil übernehmen / wechseln:</p>
+        <div id="existingProfilesList" class="max-h-36 overflow-y-auto space-y-1.5"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Supabase Configuration Modal -->
+  <div id="configModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-tural-card border border-tural-border rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-white">Supabase Cloud-Datenbank verbinden</h3>
+        <button onclick="closeConfigModal()" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <p class="text-xs text-slate-300 leading-relaxed">
+        Trage hier deine kostenlosen <strong>Supabase Project URL</strong> und den <strong>Anon Public Key</strong> ein (oder hinterlege sie direkt oben im Quellcode der <code>index.html</code>, damit deine Gruppe nichts selbst eintippen muss).
+      </p>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Supabase Project URL</label>
+          <input type="url" id="sbUrlInput" placeholder="https://xyzcompany.supabase.co" class="w-full px-3 py-2 bg-slate-900 border border-tural-border rounded-xl text-sm text-white focus:outline-none focus:border-teal-400" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Supabase Anon Key</label>
+          <input type="text" id="sbKeyInput" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." class="w-full px-3 py-2 bg-slate-900 border border-tural-border rounded-xl text-sm text-white focus:outline-none focus:border-teal-400" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeConfigModal()" class="px-4 py-2 text-sm text-slate-300 hover:text-white">Abbrechen</button>
+        <button onclick="saveSupabaseConfig()" class="px-4 py-2 text-sm bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold rounded-xl">Speichern & Verbinden</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // HIER DEINE SUPABASE-DATEN EINTRAGEN (für GitHub Pages / Netlify / Vercel)
+    // =========================================================================
+    const DEFAULT_SUPABASE_URL = "https://pkjyedjkhoywelkkczop.supabase.co/rest/v1/"; // z.B. "https://abcde12345.supabase.co"
+    const DEFAULT_SUPABASE_KEY = "sb_publishable_fXzqwO5-vGWQZgc7XxNL3g_ozPVDuP8"; // z.B. "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+    // =========================================================================
+
+    const RAIDS = [
+      { id: 'ex1', short: 'EX1 Valigarmanda', name: 'Valigarmanda (Zenit)', wing: 'Schwingen der Katastrophe', patch: '7.0' },
+      { id: 'ex2', short: 'EX2 Zoraal Ja', name: 'Zoraal Ja (Zenit)', wing: 'Schwingen der Entschlossenheit', patch: '7.0' },
+      { id: 'ex3', short: 'EX3 Ewige Königin', name: 'Ewige Königin (Zenit)', wing: 'Schwingen der Ewigkeit', patch: '7.1' },
+      { id: 'ex4', short: 'EX4 Zelenia', name: 'Zelenia (Zenit)', wing: 'Schwingen der Rosen', patch: '7.2' },
+      { id: 'ex5', short: 'EX5 Necron', name: 'Necron (Zenit)', wing: 'Schwingen der Dunkelheit', patch: '7.3' },
+      { id: 'ex6', short: 'EX6 Phantomzug', name: 'Phantomzug (Zenit)', wing: 'Schwingen der Unterwelt', patch: '7.4' },
+      { id: 'ex7', short: 'EX7 Prüfung VII', name: 'Dawntrail EX7 (Zenit)', wing: 'Schwingen der Dämmerung VII', patch: '7.5' }
+    ];
+
+    let currentIp = 'unbekannt';
+    let currentUser = null;
+    let allUsers = [];
+    let useCloud = false;
+
+    function getSupabaseCreds() {
+      const url = localStorage.getItem('dt_sb_url') || DEFAULT_SUPABASE_URL;
+      const key = localStorage.getItem('dt_sb_key') || DEFAULT_SUPABASE_KEY;
+      return { url: url.trim().replace(/\/$/, ''), key: key.trim() };
+    }
+
+    function updateStatusIndicator(mode, text) {
+      const dot = document.getElementById('syncStatusDot');
+      const label = document.getElementById('syncStatusText');
+      label.textContent = text;
+      if (mode === 'cloud') {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 inline-block shadow-[0_0_8px_#34d399]';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 inline-block';
+      }
+    }
+
+    // 1. IP-Adresse ermitteln
+    async function fetchVisitorIp() {
+      try {
+        const res = await fetch('https://api.ipify.org?format=json');
+        const data = await res.json();
+        currentIp = data.ip || getLocalDeviceFallbackId();
+      } catch (e) {
+        currentIp = getLocalDeviceFallbackId();
+      }
+      document.getElementById('ipDisplay').textContent = `IP: ${currentIp}`;
+      document.getElementById('modalIpLabel').textContent = currentIp;
+    }
+
+    function getLocalDeviceFallbackId() {
+      let id = localStorage.getItem('dt_device_id');
+      if (!id) {
+        id = 'local-' + Math.random().toString(36).substring(2, 10);
+        localStorage.setItem('dt_device_id', id);
+      }
+      return id;
+    }
+
+    // 2. Datenbank-Abstraktion (Supabase REST API oder LocalStorage Fallback)
+    async function loadAllUsers() {
+      const { url, key } = getSupabaseCreds();
+      if (url && key) {
+        try {
+          const res = await fetch(`${url}/rest/v1/wing_users?select=*&order=created_at.asc`, {
+            headers: {
+              'apikey': key,
+              'Authorization': `Bearer ${key}`
+            }
+          });
+          if (!res.ok) throw new Error('Supabase Fehler');
+          allUsers = await res.json();
+          useCloud = true;
+          updateStatusIndicator('cloud', 'Online-Sync aktiv');
+          document.getElementById('setupBanner').classList.add('hidden');
+          renderOverview();
+          return;
+        } catch (err) {
+          console.error('Supabase Verbindung fehlgeschlagen, nutze lokalen Speicher:', err);
+        }
+      }
+
+      // Fallback: LocalStorage
+      useCloud = false;
+      updateStatusIndicator('local', 'Lokaler Modus (nur dieser Browser)');
+      document.getElementById('setupBanner').classList.remove('hidden');
+      const raw = localStorage.getItem('dt_wing_users_local');
+      allUsers = raw ? JSON.parse(raw) : [];
+      renderOverview();
+    }
+
+    async function saveUserRecord(userObj) {
+      const { url, key } = getSupabaseCreds();
+      if (url && key && useCloud) {
+        const res = await fetch(`${url}/rest/v1/wing_users?on_conflict=id`, {
+          method: 'POST',
+          headers: {
+            'apikey': key,
+            'Authorization': `Bearer ${key}`,
+            'Content-Type': 'application/json',
+            'Prefer': 'resolution=merge-duplicates,return=representation'
+          },
+          body: JSON.stringify(userObj)
+        });
+        if (!res.ok) {
+          alert('Fehler beim Speichern in Supabase. Bitte Datenbank-Regeln prüfen.');
+          return;
+        }
+      } else {
+        const idx = allUsers.findIndex(u => u.id === userObj.id);
+        if (idx >= 0) allUsers[idx] = userObj;
+        else allUsers.push(userObj);
+        localStorage.setItem('dt_wing_users_local', JSON.stringify(allUsers));
+      }
+      await loadAllUsers();
+    }
+
+    // 3. Initialisierung & Auto-Login per IP
+    async function initApp() {
+      await fetchVisitorIp();
+      await loadAllUsers();
+
+      // Prüfen, ob für diese IP bereits ein Profil existiert
+      const savedUserId = localStorage.getItem('dt_active_user_id');
+      let matchedUser = allUsers.find(u => u.ip_address === currentIp);
+      if (!matchedUser && savedUserId) {
+        matchedUser = allUsers.find(u => u.id === savedUserId);
+      }
+
+      if (matchedUser) {
+        setCurrentUser(matchedUser);
+      } else {
+        openProfileModal();
+      }
+    }
+
+    function setCurrentUser(user) {
+      currentUser = user;
+      localStorage.setItem('dt_active_user_id', user.id);
+      document.getElementById('currentUserName').textContent = `${user.first_name} ${user.last_name}`;
+      renderProfileSliders();
+      renderOverview();
+    }
+
+    async function handleCreateProfile(e) {
+      e.preventDefault();
+      const firstName = document.getElementById('firstNameInput').value.trim();
+      const lastName = document.getElementById('lastNameInput').value.trim();
+      if (!firstName || !lastName) return;
+
+      const defaultWings = {};
+      RAIDS.forEach(r => defaultWings[r.id] = false);
+
+      const newUser = {
+        id: crypto.randomUUID ? crypto.randomUUID() : 'user-' + Date.now(),
+        first_name: firstName,
+        last_name: lastName,
+        ip_address: currentIp,
+        wings: defaultWings
+      };
+
+      await saveUserRecord(newUser);
+      setCurrentUser(newUser);
+      closeProfileModal();
+      document.getElementById('createProfileForm').reset();
+    }
+
+    async function switchExistingUser(userId) {
+      const target = allUsers.find(u => u.id === userId);
+      if (!target) return;
+      // IP auf aktuellen Besucher aktualisieren, damit er beim nächsten Mal direkt erkannt wird
+      target.ip_address = currentIp;
+      await saveUserRecord(target);
+      setCurrentUser(target);
+      closeProfileModal();
+    }
+
+    // 4. Schieberegler-Ansicht rendern
+    function renderProfileSliders() {
+      if (!currentUser) return;
+      const grid = document.getElementById('wingsGrid');
+      const wings = currentUser.wings || {};
+      let ownedCount = 0;
+
+      grid.innerHTML = RAIDS.map(raid => {
+        const hasWing = Boolean(wings[raid.id]);
+        if (hasWing) ownedCount++;
+
+        return `
+          <div class="bg-tural-card border ${hasWing ? 'border-teal-500/50 bg-teal-950/10' : 'border-tural-border'} rounded-2xl p-5 flex items-center justify-between gap-4 transition">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-mono px-2 py-0.5 rounded bg-slate-800 text-amber-400 border border-slate-700">Patch ${raid.patch}</span>
+                <span class="text-xs text-slate-400">${raid.wing}</span>
+              </div>
+              <h3 class="text-base font-bold text-white mt-1.5">${raid.name}</h3>
+              <p class="text-xs mt-1 ${hasWing ? 'text-teal-400 font-medium' : 'text-slate-500'}">
+                ${hasWing ? '✓ Im Besitz' : '○ Wird noch benötigt'}
+              </p>
+            </div>
+
+            <!-- Schieberegler -->
+            <label class="relative inline-flex items-center cursor-pointer shrink-0">
+              <input type="checkbox" class="sr-only peer" ${hasWing ? 'checked' : ''} onchange="toggleWing('${raid.id}', this.checked)">
+              <div class="w-14 h-8 bg-slate-800 border border-slate-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-6 peer-checked:after:border-white after:content-[''] after:absolute after:top-[4px] after:left-[4px] after:bg-slate-300 peer-checked:after:bg-white after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-teal-500 peer-checked:border-teal-400"></div>
+            </label>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('userProgressText').textContent = `${ownedCount} / ${RAIDS.length}`;
+    }
+
+    async function toggleWing(raidId, isChecked) {
+      if (!currentUser) return;
+      if (!currentUser.wings) currentUser.wings = {};
+      currentUser.wings[raidId] = isChecked;
+      currentUser.ip_address = currentIp;
+      renderProfileSliders();
+      await saveUserRecord(currentUser);
+    }
+
+    // 5. Gruppen-Übersicht rendern
+    function renderOverview() {
+      const search = (document.getElementById('searchPlayerInput')?.value || '').toLowerCase();
+      const missingOnly = document.getElementById('filterMissingOnly')?.checked || false;
+
+      // Verbleibende Flügel pro Raid über ALLE Spieler berechnen
+      const remainingCounts = {};
+      RAIDS.forEach(r => remainingCounts[r.id] = 0);
+
+      allUsers.forEach(u => {
+        const w = u.wings || {};
+        RAIDS.forEach(r => {
+          if (!w[r.id]) remainingCounts[r.id]++;
+        });
+      });
+
+      // Summary-Karten oben rendern
+      const summaryGrid = document.getElementById('remainingSummaryGrid');
+      summaryGrid.innerHTML = RAIDS.map(r => {
+        const rem = remainingCounts[r.id];
+        return `
+          <div class="bg-slate-900/90 border ${rem === 0 && allUsers.length > 0 ? 'border-emerald-500/40' : 'border-tural-border'} rounded-xl p-3 text-center">
+            <div class="text-xs text-slate-400 truncate" title="${r.name}">${r.short}</div>
+            <div class="text-2xl font-bold mt-1 ${rem === 0 && allUsers.length > 0 ? 'text-emerald-400' : 'text-amber-400'}">
+              ${rem}
+            </div>
+            <div class="text-[11px] text-slate-500">verbleibend</div>
+          </div>
+        `;
+      }).join('');
+
+      // Tabellenkopf
+      const thead = document.getElementById('overviewTableHead');
+      thead.innerHTML = `
+        <th class="py-3.5 px-4 font-semibold text-slate-200">Spieler</th>
+        ${RAIDS.map(r => `<th class="py-3.5 px-3 text-center font-semibold" title="${r.name}">${r.short.split(' ')[0]}<br><span class="text-[10px] font-normal text-slate-500">${r.short.split(' ').slice(1).join(' ')}</span></th>`).join('')}
+        <th class="py-3.5 px-4 text-right font-semibold text-slate-200">Gesamt</th>
+      `;
+
+      // Gefilterte Spielerliste
+      const filteredUsers = allUsers.filter(u => {
+        const fullName = `${u.first_name} ${u.last_name}`.toLowerCase();
+        if (search && !fullName.includes(search)) return false;
+        if (missingOnly) {
+          const w = u.wings || {};
+          const hasAll = RAIDS.every(r => Boolean(w[r.id]));
+          if (hasAll) return false;
+        }
+        return true;
+      });
+
+      const tbody = document.getElementById('overviewTableBody');
+      if (filteredUsers.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="${RAIDS.length + 2}" class="py-8 text-center text-slate-500">Keine Spieler gefunden.</td></tr>`;
+      } else {
+        tbody.innerHTML = filteredUsers.map(u => {
+          const w = u.wings || {};
+          let owned = 0;
+          const cells = RAIDS.map(r => {
+            const has = Boolean(w[r.id]);
+            if (has) owned++;
+            return `
+              <td class="py-3 px-3 text-center">
+                ${has
+                  ? '<span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-teal-500/20 text-teal-300 border border-teal-500/40 text-xs font-bold">✓</span>'
+                  : '<span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-800/80 text-slate-500 border border-slate-700/60 text-xs">✕</span>'
+                }
+              </td>
+            `;
+          }).join('');
+
+          const isMe = currentUser && u.id === currentUser.id;
+          return `
+            <tr class="${isMe ? 'bg-teal-950/20' : 'hover:bg-slate-800/30'} transition">
+              <td class="py-3 px-4 font-medium text-white whitespace-nowrap">
+                ${escapeHtml(u.first_name)} ${escapeHtml(u.last_name)}
+                ${isMe ? '<span class="ml-2 text-[10px] uppercase px-1.5 py-0.5 rounded bg-teal-500/20 text-teal-300 border border-teal-500/30">Du</span>' : ''}
+              </td>
+              ${cells}
+              <td class="py-3 px-4 text-right font-mono font-semibold ${owned === RAIDS.length ? 'text-emerald-400' : 'text-amber-400'}">
+                ${owned}/${RAIDS.length}
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      // Tabellenfuß (Verbleibend)
+      const tfoot = document.getElementById('overviewTableFoot');
+      const totalRemaining = Object.values(remainingCounts).reduce((a, b) => a + b, 0);
+      tfoot.innerHTML = `
+        <tr>
+          <td class="py-3.5 px-4 text-amber-400">Noch benötigt (Gesamt)</td>
+          ${RAIDS.map(r => `<td class="py-3.5 px-3 text-center text-amber-400">${remainingCounts[r.id]}</td>`).join('')}
+          <td class="py-3.5 px-4 text-right text-amber-400 font-mono">${totalRemaining}</td>
+        </tr>
+      `;
+    }
+
+    // 6. UI-Steuerung & Modals
+    function switchTab(tab) {
+      const btnProfile = document.getElementById('tabMyProfile');
+      const btnOverview = document.getElementById('tabOverview');
+      const viewProfile = document.getElementById('viewProfile');
+      const viewOverview = document.getElementById('viewOverview');
+
+      if (tab === 'profile') {
+        viewProfile.classList.remove('hidden');
+        viewOverview.classList.add('hidden');
+        btnProfile.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-sm font-medium transition bg-teal-500/20 text-teal-300 border border-teal-500/30';
+        btnOverview.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-sm font-medium transition text-slate-400 hover:text-slate-200';
+      } else {
+        viewProfile.classList.add('hidden');
+        viewOverview.classList.remove('hidden');
+        btnOverview.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-sm font-medium transition bg-teal-500/20 text-teal-300 border border-teal-500/30';
+        btnProfile.className = 'px-3 sm:px-4 py-1.5 rounded-lg text-sm font-medium transition text-slate-400 hover:text-slate-200';
+        loadAllUsers();
+      }
+    }
+
+    function openProfileModal() {
+      const modal = document.getElementById('profileModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      const listSection = document.getElementById('existingProfilesSection');
+      const listContainer = document.getElementById('existingProfilesList');
+      if (allUsers.length > 0) {
+        listSection.classList.remove('hidden');
+        listContainer.innerHTML = allUsers.map(u => `
+          <button type="button" onclick="switchExistingUser('${u.id}')" class="w-full text-left px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-tural-border text-sm text-slate-200 flex justify-between items-center transition">
+            <span>${escapeHtml(u.first_name)} ${escapeHtml(u.last_name)}</span>
+            <span class="text-xs text-teal-400">Auswählen →</span>
+          </button>
+        `).join('');
+      } else {
+        listSection.classList.add('hidden');
+      }
+    }
+
+    function closeProfileModal() {
+      if (!currentUser) return; // Ohne Profil nicht schließen
+      const modal = document.getElementById('profileModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function openConfigModal() {
+      const { url, key } = getSupabaseCreds();
+      document.getElementById('sbUrlInput').value = url;
+      document.getElementById('sbKeyInput').value = key;
+      const modal = document.getElementById('configModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfigModal() {
+      const modal = document.getElementById('configModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function saveSupabaseConfig() {
+      const url = document.getElementById('sbUrlInput').value.trim();
+      const key = document.getElementById('sbKeyInput').value.trim();
+      localStorage.setItem('dt_sb_url', url);
+      localStorage.setItem('dt_sb_key', key);
+      closeConfigModal();
+      await initApp();
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    // Start
+    initApp();
+  </script>
+</body>
+</html>
